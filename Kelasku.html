@@ -13474,26 +13474,30 @@ function renderLeger() {
     background: #1e40af;
   }
   .pra-upd-badge {
-    position: fixed;
-    bottom: 14px;
-    left: 14px;
-    z-index: 9998;
-    background: #1e293b;
-    color: #f8fafc;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 999px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 600;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: inline-block;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: 0.2px;
+    text-transform: none;
+    text-decoration: none;
+    font-family: inherit;
+    white-space: nowrap;
+    flex-shrink: 0;
+    vertical-align: baseline;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
-    opacity: 0.88;
-    transition: opacity 0.15s ease, transform 0.15s ease;
+    transition: color 0.15s ease;
   }
   .pra-upd-badge:hover {
-    opacity: 1;
-    transform: translateY(-1px);
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   @media print {
     .pra-upd-overlay,
@@ -13509,12 +13513,12 @@ function renderLeger() {
   // CUKUP UBAH BAGIAN INI SETIAP KALI ADA PEMBARUAN APLIKASI
   // =========================================================================
   const INFO_PEMBARUAN = {
-    versi: "1.1", // WAJIB ganti nilainya tiap update baru (misal: "1.2", "1.3")
+    versi: "1.2", // WAJIB ganti nilainya tiap update baru (misal: "1.2", "1.3")
     tanggal: "20 Desember 2026",
-    judul: "Pembaruan Pra-eRapor SD v1.1",
+    judul: "Pembaruan Pra-eRapor SD v1.2",
     fiturBaru: [
-      "Menambahkan notifikasi pembaruan otomatis langsung di dalam aplikasi.",
-      "Catatan fitur terbaru dan langkah untuk guru kini bisa dilihat kembali lewat tombol versi di pojok kiri bawah."
+      "Tampilan versi aplikasi dipindah ke samping judul 'Pra-eRapor SD' di header atas agar lebih rapi dan tidak menutupi tombol menu.",
+      "Teks versi (v1.2) di samping judul dapat diklik kapan saja untuk melihat kembali informasi pembaruan ini."
     ],
     perintahGuru: [
       "Tidak ada perubahan format data — data nilai Anda tetap aman.",
@@ -13653,14 +13657,95 @@ function renderLeger() {
       }
     });
 
-    if (INFO_PEMBARUAN.tampilkanTombolVersi) {
+   if (INFO_PEMBARUAN.tampilkanTombolVersi) {
       const badge = document.createElement("button");
+      badge.id = "pra-upd-badge";
       badge.type = "button";
       badge.className = "pra-upd-badge";
-      badge.textContent = "v" + INFO_PEMBARUAN.versi + " • Info Update";
-      badge.title = "Lihat info pembaruan terbaru";
+      badge.textContent = "v" + INFO_PEMBARUAN.versi;
+      badge.title = "Klik untuk melihat info pembaruan v" + INFO_PEMBARUAN.versi;
       badge.addEventListener("click", bukaNotif);
-      document.body.appendChild(badge);
+
+      const rapikanJarak = () => {
+        const parent = badge.parentElement;
+        if (!parent) return;
+        const cs = window.getComputedStyle(parent);
+        const pakaiGap =
+          (cs.display.includes("flex") || cs.display.includes("grid")) &&
+          parseFloat(cs.columnGap) > 0;
+        if (!pakaiGap) {
+          badge.style.marginLeft = "6px";
+          badge.style.marginRight = "6px";
+        } else {
+          badge.style.marginLeft = "0";
+          badge.style.marginRight = "0";
+        }
+      };
+
+      const tempelKeHeader = () => {
+        if (document.getElementById("pra-upd-badge")) return true;
+
+        const headerEl = document.querySelector("header");
+        const root = headerEl || document.body;
+
+        const dalamHeaderAman = (el) => {
+          if (!el || el.closest("#pra-upd-overlay, select, option, button, script, style")) {
+            return false;
+          }
+          if (headerEl) return true;
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.top >= 0 && rect.top < 140;
+        };
+
+        // Prioritas 1: tepat setelah elemen judul "Pra-eRapor SD"
+        const elemenJudul = Array.from(root.querySelectorAll("h1, h2, h3, span, div, a")).find((el) => {
+          if (el.children.length > 0 || !dalamHeaderAman(el)) return false;
+          return /^Pra-?eRapor(\s+SD)?$/i.test((el.textContent || "").trim());
+        });
+        if (elemenJudul) {
+          elemenJudul.insertAdjacentElement("afterend", badge);
+          rapikanJarak();
+          return true;
+        }
+
+        // Prioritas 2: jika "Pra-eRapor SD" & "Fase C" berada dalam satu tag
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const parent = node.parentElement;
+          if (!dalamHeaderAman(parent)) continue;
+          if (/Pra-?eRapor(\s+SD)?/i.test(node.nodeValue || "")) {
+            parent.insertBefore(badge, node.nextSibling);
+            rapikanJarak();
+            return true;
+          }
+        }
+
+        // Cadangan: tepat di sebelah kiri lencana Fase (Fase A/B/C)
+        const lencanaFase = Array.from(root.querySelectorAll("span, div")).find((el) => {
+          if (el.children.length > 0 || !dalamHeaderAman(el)) return false;
+          return /^Fase\s+[A-C]$/i.test((el.textContent || "").trim());
+        });
+        if (lencanaFase) {
+          lencanaFase.insertAdjacentElement("beforebegin", badge);
+          rapikanJarak();
+          return true;
+        }
+
+        return false;
+      };
+
+      tempelKeHeader();
+
+      // Pasang ulang otomatis jika header digambar ulang saat ganti kelas/menu
+      let sedangCek = false;
+      const observer = new MutationObserver(() => {
+        if (sedangCek || document.getElementById("pra-upd-badge")) return;
+        sedangCek = true;
+        tempelKeHeader();
+        sedangCek = false;
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
     }
 
     if (bacaVersiTersimpan() !== INFO_PEMBARUAN.versi) {
