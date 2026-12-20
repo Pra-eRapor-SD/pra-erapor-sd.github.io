@@ -13310,5 +13310,371 @@ function renderLeger() {
       });
     }
   </script>
+  <!-- AWAL SISTEM NOTIFIKASI PEMBARUAN (Permanen — cukup ubah bagian INFO_PEMBARUAN setiap kali update) -->
+<style>
+  .pra-upd-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(15, 23, 42, 0.58);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    box-sizing: border-box;
+  }
+  .pra-upd-overlay.pra-upd-open {
+    display: flex;
+  }
+  .pra-upd-overlay * {
+    box-sizing: border-box;
+  }
+  .pra-upd-card {
+    background: #ffffff;
+    color: #1e293b;
+    width: 100%;
+    max-width: 500px;
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.3);
+    border: 1px solid #e2e8f0;
+  }
+  .pra-upd-header {
+    padding: 18px 20px 14px;
+    background: #1d4ed8;
+    color: #ffffff;
+    border-radius: 16px 16px 0 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pra-upd-pill {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-bottom: 6px;
+    letter-spacing: 0.3px;
+  }
+  .pra-upd-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #ffffff;
+  }
+  .pra-upd-date {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.88);
+  }
+  .pra-upd-close-x {
+    background: rgba(255, 255, 255, 0.16);
+    border: none;
+    color: #ffffff;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pra-upd-close-x:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+  .pra-upd-body {
+    padding: 18px 20px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .pra-upd-section {
+    margin-bottom: 14px;
+  }
+  .pra-upd-section:last-child {
+    margin-bottom: 0;
+  }
+  .pra-upd-section-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .pra-upd-list {
+    margin: 0;
+    padding-left: 20px;
+    list-style: disc !important;
+    color: #334155;
+  }
+  .pra-upd-list li {
+    margin-bottom: 6px;
+  }
+  .pra-upd-action-box {
+    background: #fefce8;
+    border: 1px solid #fde047;
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .pra-upd-action-box .pra-upd-section-title {
+    color: #854d0e;
+  }
+  .pra-upd-steps {
+    margin: 0;
+    padding-left: 20px;
+    list-style: decimal !important;
+    color: #713f12;
+  }
+  .pra-upd-steps li {
+    margin-bottom: 6px;
+  }
+  .pra-upd-steps li:last-child,
+  .pra-upd-list li:last-child {
+    margin-bottom: 0;
+  }
+  .pra-upd-footer {
+    padding: 12px 20px 18px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    border-top: 1px solid #f1f5f9;
+  }
+  .pra-upd-btn {
+    border: none;
+    border-radius: 9px;
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .pra-upd-btn-secondary {
+    background: #f1f5f9;
+    color: #475569;
+  }
+  .pra-upd-btn-secondary:hover {
+    background: #e2e8f0;
+  }
+  .pra-upd-btn-primary {
+    background: #1d4ed8;
+    color: #ffffff;
+  }
+  .pra-upd-btn-primary:hover {
+    background: #1e40af;
+  }
+  .pra-upd-badge {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    z-index: 9998;
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+    opacity: 0.88;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .pra-upd-badge:hover {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  @media print {
+    .pra-upd-overlay,
+    .pra-upd-badge {
+      display: none !important;
+    }
+  }
+</style>
+
+<script>
+(() => {
+  // =========================================================================
+  // CUKUP UBAH BAGIAN INI SETIAP KALI ADA PEMBARUAN APLIKASI
+  // =========================================================================
+  const INFO_PEMBARUAN = {
+    versi: "1.1", // WAJIB ganti nilainya tiap update baru (misal: "1.2", "1.3")
+    tanggal: "20 Desember 2026",
+    judul: "Pembaruan Pra-eRapor SD v1.1",
+    fiturBaru: [
+      "Menambahkan notifikasi pembaruan otomatis langsung di dalam aplikasi.",
+      "Catatan fitur terbaru dan langkah untuk guru kini bisa dilihat kembali lewat tombol versi di pojok kiri bawah."
+    ],
+    perintahGuru: [
+      "Tidak ada perubahan format data — data nilai Anda tetap aman.",
+      "Tetap biasakan klik Backup (.json) setiap selesai mengolah nilai dan simpan di laptop atau Google Drive.",
+      "Jika tampilan atau menu terasa belum berubah, pastikan laptop online lalu tekan Ctrl + Shift + R sekali."
+    ],
+    tampilkanTombolVersi: true // Ubah ke false jika tombol kecil versi ingin disembunyikan
+  };
+  // =========================================================================
+
+  const KUNCI_TERBACA = "pra_erapor_notif_versi_dibaca";
+
+  const bacaVersiTersimpan = () => {
+    try {
+      return localStorage.getItem(KUNCI_TERBACA) || "";
+    } catch (_) {
+      return "";
+    }
+  };
+
+  const simpanVersiDibaca = (versi) => {
+    try {
+      localStorage.setItem(KUNCI_TERBACA, versi);
+    } catch (_) {
+      // Abaikan jika penyimpanan lokal sedang diblokir atau penuh
+    }
+  };
+
+  const buatDaftar = (tag, className, items) => {
+    const list = document.createElement(tag);
+    list.className = className;
+    items.forEach((teks) => {
+      const li = document.createElement("li");
+      li.textContent = teks;
+      list.appendChild(li);
+    });
+    return list;
+  };
+
+  const initNotifPembaruan = () => {
+    if (document.getElementById("pra-upd-overlay")) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "pra-upd-overlay";
+    overlay.className = "pra-upd-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+
+    const card = document.createElement("div");
+    card.className = "pra-upd-card";
+
+    // Header
+    const header = document.createElement("div");
+    header.className = "pra-upd-header";
+
+    const headerInfo = document.createElement("div");
+    const pill = document.createElement("span");
+    pill.className = "pra-upd-pill";
+    pill.textContent = "PEMBARUAN TERBARU • v" + INFO_PEMBARUAN.versi;
+
+    const title = document.createElement("h3");
+    title.className = "pra-upd-title";
+    title.textContent = INFO_PEMBARUAN.judul;
+
+    const date = document.createElement("p");
+    date.className = "pra-upd-date";
+    date.textContent = "Dirilis: " + INFO_PEMBARUAN.tanggal;
+
+    headerInfo.append(pill, title, date);
+
+    const closeX = document.createElement("button");
+    closeX.type = "button";
+    closeX.className = "pra-upd-close-x";
+    closeX.setAttribute("aria-label", "Tutup sementara");
+    closeX.textContent = "×";
+
+    header.append(headerInfo, closeX);
+
+    // Body
+    const body = document.createElement("div");
+    body.className = "pra-upd-body";
+
+    if (INFO_PEMBARUAN.fiturBaru.length > 0) {
+      const secFitur = document.createElement("div");
+      secFitur.className = "pra-upd-section";
+      const hFitur = document.createElement("p");
+      hFitur.className = "pra-upd-section-title";
+      hFitur.textContent = "Yang Baru di Versi Ini";
+      secFitur.append(hFitur, buatDaftar("ul", "pra-upd-list", INFO_PEMBARUAN.fiturBaru));
+      body.appendChild(secFitur);
+    }
+
+    if (INFO_PEMBARUAN.perintahGuru.length > 0) {
+      const secPerintah = document.createElement("div");
+      secPerintah.className = "pra-upd-section pra-upd-action-box";
+      const hPerintah = document.createElement("p");
+      hPerintah.className = "pra-upd-section-title";
+      hPerintah.textContent = "Yang Perlu Dilakukan Guru";
+      secPerintah.append(hPerintah, buatDaftar("ol", "pra-upd-steps", INFO_PEMBARUAN.perintahGuru));
+      body.appendChild(secPerintah);
+    }
+
+    // Footer
+    const footer = document.createElement("div");
+    footer.className = "pra-upd-footer";
+
+    const btnNanti = document.createElement("button");
+    btnNanti.type = "button";
+    btnNanti.className = "pra-upd-btn pra-upd-btn-secondary";
+    btnNanti.textContent = "Nanti Saja";
+
+    const btnMengerti = document.createElement("button");
+    btnMengerti.type = "button";
+    btnMengerti.className = "pra-upd-btn pra-upd-btn-primary";
+    btnMengerti.textContent = "Mengerti & Tutup";
+
+    footer.append(btnNanti, btnMengerti);
+    card.append(header, body, footer);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    const bukaNotif = () => overlay.classList.add("pra-upd-open");
+    const tutupSementara = () => overlay.classList.remove("pra-upd-open");
+    const tutupPermanen = () => {
+      simpanVersiDibaca(INFO_PEMBARUAN.versi);
+      overlay.classList.remove("pra-upd-open");
+    };
+
+    closeX.addEventListener("click", tutupSementara);
+    btnNanti.addEventListener("click", tutupSementara);
+    btnMengerti.addEventListener("click", tutupPermanen);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && overlay.classList.contains("pra-upd-open")) {
+        tutupSementara();
+      }
+    });
+
+    if (INFO_PEMBARUAN.tampilkanTombolVersi) {
+      const badge = document.createElement("button");
+      badge.type = "button";
+      badge.className = "pra-upd-badge";
+      badge.textContent = "v" + INFO_PEMBARUAN.versi + " • Info Update";
+      badge.title = "Lihat info pembaruan terbaru";
+      badge.addEventListener("click", bukaNotif);
+      document.body.appendChild(badge);
+    }
+
+    if (bacaVersiTersimpan() !== INFO_PEMBARUAN.versi) {
+      bukaNotif();
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initNotifPembaruan);
+  } else {
+    initNotifPembaruan();
+  }
+})();
+</script>
+<!-- AKHIR SISTEM NOTIFIKASI PEMBARUAN -->
 </body>
 </html>
