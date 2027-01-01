@@ -42,7 +42,7 @@
         else terinstal = sessionStorage.getItem('pra_mode_aplikasi') === '1';
       } catch (_) {}
       const instal = /^https?:$/.test(location.protocol) && !terinstal;
-      window.PRA_MODE = { hp: ios || android, ios, android, instal, tombolInstal: null };
+      window.PRA_MODE = { versi: '1.6', hp: ios || android, ios, android, instal, tombolInstal: null };
       if (instal) document.documentElement.classList.add('mode-instal');
       if (ios || android) document.documentElement.classList.add('mode-hp');
       window.addEventListener('beforeinstallprompt', e => {
@@ -99,6 +99,15 @@
     .sk-pilihan label:has(input:checked) { border-color: #0f766e; background: #f0fdfa; }
     .sk-pilihan .asal { font-size: 12px; font-weight: 700; color: #475569; display: flex; gap: 6px; align-items: center; }
     .sk-pilihan input { accent-color: #0f766e; width: 16px; height: 16px; }
+
+    /* ===== Kabar di bawah layar ===== */
+    #kabar-bawah { position: fixed; left: 16px; bottom: 16px; z-index: 7000; width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #kabar-bawah .kabar { background: #0f172a; color: #fff; border-radius: 12px; padding: 10px 8px 10px 16px; display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.4; box-shadow: 0 8px 24px rgba(15,23,42,.35); }
+    #kabar-bawah span { flex: 1; overflow-wrap: anywhere; }
+    #kabar-bawah button { border: 0; cursor: pointer; border-radius: 9px; min-height: 40px; }
+    #kabar-bawah .aksi { background: #fbbf24; color: #0f172a; font-weight: 700; font-size: 14px; padding: 8px 14px; white-space: nowrap; }
+    #kabar-bawah .tutup { background: transparent; color: #cbd5e1; font-size: 22px; width: 40px; }
+    html.mode-hp #kabar-bawah { bottom: 78px; }
 
     /* ===== Tampilan khusus HP / tablet ===== */
     #view-hp { max-width: 640px; margin: 0 auto; padding: 14px 14px 40px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -236,10 +245,20 @@
       </div>
     </div>
 
+    <!-- Pengingat Backup -->
+    <div id="banner-backup" class="sembunyi bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-xl shadow-sm flex flex-wrap justify-between items-center gap-3">
+      <p id="teks-banner-backup" class="text-sm font-semibold text-amber-950"></p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="tundaPengingatBackup()" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg">Besok Saja</button>
+        <button type="button" onclick="eksporBackup()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">Backup Sekarang</button>
+      </div>
+    </div>
+
     <!-- Baris Kontrol Beranda -->
     <div class="flex flex-wrap justify-between items-center gap-3">
       <div>
         <h2 id="judul-beranda-rombel" class="text-lg sm:text-xl font-bold text-slate-800 leading-snug">Nama sekolah belum diisi</h2>
+        <p id="info-backup" class="text-xs text-slate-500"></p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button onclick="bukaModal('modal-sekolah')" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm">
@@ -2816,13 +2835,17 @@
         'Unduh Salinan', unduhDataRusak);
     }
 
-    function simpanState() {
+    // labelUrung diisi oleh tindakan yang bisa dibatalkan dengan tombol Urungkan
+    function simpanState(labelUrung = '') {
+      const sebelum = periodStore.periods[getPeriodeKey()];
+      const isiBaru = JSON.stringify(appState);
       periodStore.activeKey = getPeriodeKey();
-      periodStore.periods[getPeriodeKey()] = cloneJson(appState);
+      periodStore.periods[getPeriodeKey()] = JSON.parse(isiBaru);
+      if (!simpanTerkunci) perbaruiUrungkan(labelUrung, sebelum, isiBaru);
       if (simpanTerkunci === 'tab') { tampilkanPeringatanTabLain(); return false; }
       if (simpanTerkunci) return false;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        localStorage.setItem(STORAGE_KEY, isiBaru);
         localStorage.setItem(PERIOD_STORAGE_KEY, JSON.stringify(periodStore));
       } catch (e) {
         console.warn('Gagal menyimpan localStorage:', e);
@@ -3176,6 +3199,7 @@ function bukaTampilanLeger() {
 
     function renderBeranda() {
       const r = getRombelAktif();
+      renderPengingatBackup();
       const fase = hitungFaseDariTingkat(r.tingkat);
 
       // Sembunyikan banner panduan awal otomatis jika 3 data utama sudah terisi semua
@@ -5285,7 +5309,7 @@ function tanganiKeyPemetaanTP(event, tIdx) {
       const m = getMapelAktif();
       const sas = getSASMapel(m);
       m.tp.forEach((_, tIdx) => { sas.pemetaanTP[tIdx] = []; });
-      simpanState();
+      simpanState('Pemetaan soal ke TP dikosongkan.');
       renderAnalisisSAS();
     }
 
@@ -5320,7 +5344,7 @@ function tanganiKeyPemetaanTP(event, tIdx) {
         });
       });
 
-      simpanState();
+      simpanState('Nilai TP diisi dari analisis SAS.');
       alert(terisi > 0
         ? 'Berhasil menyalin Rata-Rata TP SAS (desimal asli tetap tersimpan untuk perhitungan) ke tabel Nilai TP Mapel!'
         : 'Pastikan pemetaan nomor soal ke TP dan skor siswa sudah terisi terlebih dahulu.');
@@ -5334,7 +5358,7 @@ function tanganiKeyPemetaanTP(event, tIdx) {
       sas.skorSiswa = {};
       sas.skorArsip = {};
       if (sas.syncKeMapel) sinkronSemuaNilaiSASKeMapel(m, punyaSkorSebelum);
-      simpanState();
+      simpanState('Skor SAS dikosongkan.');
       renderAnalisisSAS();
     }
 
@@ -5595,7 +5619,7 @@ function hapusTPMapel(idx) {
       m.tp.splice(idx, 1);
       // Geser nilai TP sesudahnya supaya tetap menempel pada TP yang benar
       geserIndeksTP(m, n => (n === idx ? null : (n > idx ? n - 1 : n)));
-      simpanState();
+      simpanState('TP dihapus.');
       renderDaftarTPModal();
     }
 
@@ -5634,7 +5658,7 @@ function hapusTPMapel(idx) {
       m.tp.forEach((_, i) => { sas.pemetaanTP[i] = []; });
       document.getElementById('box-paste-tp').value = '';
       togglePasteTPInline(false);
-      simpanState();
+      simpanState('Daftar TP diganti.');
       renderDaftarTPModal();
     }
 
@@ -5747,12 +5771,12 @@ function hapusTPMapel(idx) {
     function hapusRombel(id) {
       if (appState.rombel.length <= 1) return;
       const rmHapus = appState.rombel.find(r => r.id === id);
-      if (!rmHapus || !confirm(`Hapus ${rmHapus.nama} beserta ${rmHapus.siswa.length} siswa, seluruh nilai, presensi, dan jurnalnya di semester ini?\n\nTindakan ini tidak bisa dibatalkan.`)) return;
+      if (!rmHapus || !confirm(`Hapus ${rmHapus.nama} beserta ${rmHapus.siswa.length} siswa, seluruh nilai, presensi, dan jurnalnya di semester ini?\n\nHanya bisa dibatalkan dengan tombol Urungkan, sebelum ada perubahan lain.`)) return;
       if (templateRombelId === id) resetTemplateERapor('kelas/rombel dihapus');
       appState.rombel = appState.rombel.filter(r => r.id !== id);
       if (appState.rombelAktifId === id) appState.rombelAktifId = appState.rombel[0].id;
       if (editRombelId === id) batalEditRombel();
-      simpanState();
+      simpanState(`${rmHapus.nama} dihapus.`);
       renderTabelRombel();
     }
 
@@ -5811,14 +5835,14 @@ function hapusTPMapel(idx) {
       const sHapus = r.siswa.find(s => s.id === id);
       if (!sHapus || !confirm(`Keluarkan "${sHapus.nama}" dari ${r.nama}?\n\nNilainya di semester ini tidak akan tampil lagi.`)) return;
       r.siswa = r.siswa.filter(s => s.id !== id);
-      simpanState();
+      simpanState(`${toTitleCaseNama(sHapus.nama)} dikeluarkan.`);
       renderTabelSiswaModal();
     }
 
     function hapusSemuaSiswaRombel() {
       if (!confirm('Hapus semua daftar siswa di kelas aktif ini?')) return;
       getRombelAktif().siswa = [];
-      simpanState();
+      simpanState('Semua siswa dihapus.');
       renderTabelSiswaModal();
     }
 
@@ -5868,7 +5892,7 @@ function hapusTPMapel(idx) {
         });
       });
       document.getElementById('box-paste-siswa').value = '';
-      simpanState();
+      simpanState('Siswa dari tempelan ditambahkan.');
       renderTabelSiswaModal();
     }
 
@@ -5908,7 +5932,7 @@ function hapusTPMapel(idx) {
       if (!confirm(`Hapus mata pelajaran "${m.nama}" (${m.kode}) beserta seluruh nilainya?`)) return;
       if (templateMapelId === id) resetTemplateERapor('mata pelajaran dihapus');
       r.mapel = r.mapel.filter(m => m.id !== id);
-      simpanState();
+      simpanState(`${m.nama} dihapus.`);
       renderBeranda();
     }
 
@@ -5987,7 +6011,7 @@ function hapusTPMapel(idx) {
         else m.nilai[s.id].sas = v;
       });
       document.getElementById('box-paste-nilai').value = '';
-      simpanState();
+      simpanState('Nilai dari tempelan dimasukkan.');
       tutupModal('modal-paste-nilai');
     }
 
@@ -6006,7 +6030,7 @@ function hapusTPMapel(idx) {
       });
       if (sas.syncKeMapel) sinkronSemuaNilaiSASKeMapel(m);
       document.getElementById('box-paste-sas').value = '';
-      simpanState();
+      simpanState('Skor SAS dari tempelan dimasukkan.');
       tutupModal('modal-paste-sas');
     }
 
@@ -6315,7 +6339,7 @@ function renderLeger() {
           return;
         }
 
-        simpanState();
+        simpanState('Daftar siswa diubah dari file.');
         renderTabelSiswaModal();
         alert(pesanHasil);
         event.target.value = '';
@@ -6356,7 +6380,7 @@ function renderLeger() {
           const sas = getSASMapel(m);
           sas.pemetaanTP = {};
           m.tp.forEach((_, i) => { sas.pemetaanTP[i] = []; });
-          simpanState();
+          simpanState('Daftar TP diganti dari file.');
           renderDaftarTPModal();
           alert(`Berhasil mengimpor ${tpBaru.length} Tujuan Pembelajaran.`);
         } else {
@@ -7841,7 +7865,7 @@ function renderLeger() {
             }
           }
 
-          simpanState();
+          simpanState('Nilai dari file dimasukkan.');
           renderEditorMapel();
 
           const barisRingkas = [
@@ -8805,24 +8829,13 @@ function renderLeger() {
       const { rekap } = hitungRekapLegerRombel(r);
       const siswaUrut = rekap.slice().sort((a, b) => a.idx - b.idx);
 
-      const mapelTanpaSAS = r.mapel.map(m => ({ m, n: cekKelengkapanMapel(r, m).tanpaSAS.length })).filter(x => x.n > 0);
-      if (mapelTanpaSAS.length > 0 && !confirm(
-        `Nilai SAS belum lengkap:\n${mapelTanpaSAS.map(x => `• ${x.m.nama}: ${x.n} siswa`).join('\n')}\n\n` +
-        `Nilai dan peringkat di leger masih sementara. Tetap buat leger?`
-      )) return;
-
-      // Konfirmasi jika masih ada peringkat kembar
       const { daftarGrup } = analisisPeringkatKembar(siswaUrut);
-      if (daftarGrup.length > 0) {
-        const ringkasan = daftarGrup
-          .map(g => `- Peringkat ${g.rank}: ${g.jumlahSiswa} siswa (rata ${g.rata.toFixed(2)}, jumlah skor ${g.skor.toFixed(2)})`)
-          .join('\n');
-        const lanjut = confirm(
-          `Terdeteksi nilai seri / peringkat kembar pada ${r.nama}:\n${ringkasan}\n\n` +
-          `Klik "Batal" jika ingin memeriksa nilai terlebih dahulu, atau "OK" untuk tetap mencetak Leger.`
-        );
-        if (!lanjut) return;
-      }
+      const temuan = [
+        ...temuanNilai(r),
+        ...daftarGrup.map(g => `Peringkat ${g.rank} kembar: ${g.jumlahSiswa} siswa (rata-rata ${g.rata.toFixed(2)}, jumlah skor ${g.skor.toFixed(2)}).`),
+        ...temuanIdentitas(r, true)
+      ];
+      if (!(await periksaSebelumCetak(`Leger ${r.nama}`, temuan))) return;
 
       const kop = await muatKopV2KeMemori();
       const pakaiKopAktif = Boolean(cfg.pakaiKop && cekKopAktifTersediaV2(kop));
@@ -9759,6 +9772,7 @@ function renderLeger() {
     function eksporBackup(awalan = 'Backup') {
       simpanState();
       unduhTeksKeFile(JSON.stringify(MODE_HP ? { ...periodStore, asalPerangkat: 'hp' } : periodStore, null, 2), `${awalan}_Pra_eRapor_SD_${tanggalHariIniIsoLokal()}.json`);
+      if (String(awalan).startsWith('Backup')) catatSudahBackup();
     }
 
     function ringkasIsiState(st) {
@@ -10076,7 +10090,7 @@ function renderLeger() {
         keteranganHari: (existing && existing.statusHari === 'efektif') ? (existing.keteranganHari || '') : '',
         siswa: siswaMap
       };
-      simpanState();
+      simpanState(existing ? 'Semua siswa ditandai hadir.' : '');
       renderPresensi();
       tampilkanToastPresensi(`Semua siswa ditandai Hadir (${formatTanggalIndoPendek(presensiTanggalAktif)}).`);
     }
@@ -10112,7 +10126,7 @@ function renderLeger() {
       if (!confirm(`Hapus catatan presensi tanggal ${formatTanggalIndoLengkap(presensiTanggalAktif)}?${catatanHapusDiHp()}`)) return;
       catatHapusSinkron(r, k => k === `h|${presensiTanggalAktif}` || k.startsWith(`s|${presensiTanggalAktif}|`));
       delete store[presensiTanggalAktif];
-      simpanState();
+      simpanState('Absensi satu hari dihapus.');
       renderPresensi();
       tampilkanToastPresensi('Catatan tanggal dihapus.');
     }
@@ -10487,6 +10501,7 @@ function renderLeger() {
       }
 
       const filterBulanAktif = getFilterBulanAktifPresensi();
+      if (!(await periksaSebelumCetak(`Rekap Absensi ${r.nama}`, [...temuanPresensi(r, filterBulanAktif), ...temuanGabungHp(r), ...temuanIdentitas(r, false)]))) return;
       const rekap = hitungRekapPresensiPeriode(r, filterBulanAktif);
       const labelPeriode = filterBulanAktif
         ? getLabelBulanIndo(filterBulanAktif)
@@ -10975,7 +10990,7 @@ function renderLeger() {
       if (jml === 0) return tampilkanToastCatatan(`Semua siswa sudah berstatus ${lulus ? 'lulus' : 'naik kelas'}.`);
       if (!confirm(`Ubah ${jml} siswa yang ${lulus ? 'tidak lulus' : 'tidak naik kelas'} menjadi ${lulus ? 'lulus' : 'naik kelas'}?`)) return;
       delete r.statusKenaikan[getPeriodeKey()];
-      simpanState();
+      simpanState('Status kenaikan diubah.');
       renderCatatanWali(false);
     }
 
@@ -11459,7 +11474,7 @@ function renderLeger() {
         }
       }
       sinkronOtomatisCatatanWali(r, timpaManual, false);
-      simpanState();
+      simpanState(timpaManual ? 'Semua catatan wali dibuat ulang.' : '');
       renderCatatanWali(false);
       tampilkanToastCatatan(timpaManual ? 'Semua catatan berhasil dibuat ulang.' : 'Catatan otomatis diperbarui (edit manual tetap aman).');
     }
@@ -11605,7 +11620,7 @@ function renderLeger() {
       const r = getRombelAktif();
       const store = getStoreCatatanWali(r);
       Object.values(store).forEach(rec => { rec.sudahInput = false; });
-      simpanState();
+      simpanState('Centang Sudah Input dikosongkan.');
       renderCatatanWali(true);
       tampilkanToastCatatan('Semua ceklis status input telah direset.');
     }
@@ -11657,6 +11672,13 @@ function renderLeger() {
       const cfg = getConfigCatatanWali(r);
       const store = getStoreCatatanWali(r);
       const { rekap, totalBerperingkat } = hitungRekapLegerRombel(r);
+
+      const tanpaCatatan = r.siswa.filter(x => !String((store[x.id] && store[x.id].teks) || '').trim()).map(x => x.nama);
+      const temuan = [
+        ...(tanpaCatatan.length ? [`${tanpaCatatan.length} siswa belum punya catatan: ${ringkasNama(tanpaCatatan, 5)}.`] : []),
+        ...temuanNilai(r), ...temuanGabungHp(r), ...temuanIdentitas(r, true)
+      ];
+      if (!(await periksaSebelumCetak(`Catatan Wali ${r.nama}`, temuan))) return;
 
       const wb = new ExcelJS.Workbook();
       const ws = wb.addWorksheet('Catatan_Wali_Kelas');
@@ -12951,7 +12973,7 @@ function renderLeger() {
       catatHapusSinkron(r, k => k === `kj|${id}`);
       const key = getPeriodeKey();
       r.kejadianSiswa[key] = store.filter(x => x.id !== id);
-      simpanState();
+      simpanState('Kejadian ringan dihapus.');
       renderDaftarKejadianRingan(r);
       tampilkanToastJurnal('Catatan kejadian ringan dihapus.');
     }
@@ -13477,7 +13499,7 @@ function renderLeger() {
       catatHapusSinkron(r, k => k === `j|${jurnalTanggalAktif}|${sesiId}`);
       rec.sesi = rec.sesi.filter(s => s.id !== sesiId);
       if (jurnalEditSesiId === sesiId) jurnalEditSesiId = null;
-      simpanState();
+      simpanState('Sesi jurnal dihapus.');
       renderPanelHarianJurnal(r);
       tampilkanToastJurnal('Sesi dihapus.');
     }
@@ -13661,6 +13683,7 @@ function renderLeger() {
         alert('Belum ada data Jurnal Kelas maupun Presensi pada periode ini.');
         return;
       }
+      if (!(await periksaSebelumCetak(`Jurnal ${r.nama}`, [...temuanJurnal(rekap), ...temuanGabungHp(r), ...temuanIdentitas(r, false)]))) return;
       const kertas = getKonfigKertasJurnal(r);
       const fase = hitungFaseDariTingkat(r.tingkat);
       const wb = new ExcelJS.Workbook();
@@ -13825,13 +13848,14 @@ function renderLeger() {
       }, 350);
     }
 
-    function cetakPdfJurnalKelas() {
+    async function cetakPdfJurnalKelas() {
       const r = getRombelAktif();
       const rekap = kumpulkanBarisRekapJurnal(r, jurnalRekapMode, jurnalRekapBulan);
       if (rekap.rows.length === 0) {
         alert('Belum ada data Jurnal Kelas maupun Presensi pada periode ini.');
         return;
       }
+      if (!(await periksaSebelumCetak(`Jurnal ${r.nama}`, [...temuanJurnal(rekap), ...temuanGabungHp(r), ...temuanIdentitas(r, false)]))) return;
       const kertas = getKonfigKertasJurnal(r);
       const fase = hitungFaseDariTingkat(r.tingkat);
       const namaSek = (appState.sekolah && appState.sekolah.nama) ? `${escapeHtml(appState.sekolah.nama)} &bull; ` : '';
@@ -14075,7 +14099,7 @@ function renderLeger() {
       const key = getPeriodeKey();
       r.jurnalRahasia[key] = getStoreJurnalRahasia(r).filter(x => x.id !== id);
       if (jurnalEditRahasiaId === id) jurnalEditRahasiaId = null;
-      simpanState();
+      simpanState('Catatan rahasia dihapus.');
       renderPanelRahasiaJurnal(r);
       tampilkanToastJurnal('Catatan rahasia dihapus.');
     }
@@ -14879,8 +14903,9 @@ function renderLeger() {
       const hp = data.perangkat;
       jejak.dasar[hp] = { ...jejak.dasar[hp], ...rc.dasarBaru };
       jejak.alias[hp] = { ...jejak.alias[hp], ...rc.aliasBaru };
+      jejak.waktuGabung = Date.now();
       jejak.nomorDevice[hp] = Math.max(jejak.nomorDevice[hp] || 0, data.nomor);
-      const tersimpan = simpanState();
+      const tersimpan = simpanState(diam ? '' : 'Data dari HP digabungkan.');
       tampilkanBeranda();
       if (diam && tersimpan) { tutupJendelaSinkron(); return; }
       bukaJendelaSinkron(tersimpan ? 'Selesai digabung' : 'BELUM tersimpan', tersimpan
@@ -15148,7 +15173,7 @@ function renderLeger() {
           <button type="button" class="kecil" onclick="eksporBackup('Backup_HP')">Backup</button>
           <label class="kecil">Restore Backup<input type="file" accept=".json,application/json" onchange="imporBackup(event)" style="display:none" /></label>
         </div>
-        <p class="versi">Pra-eRapor SD v1.5</p>`;
+        <p class="versi">Pra-eRapor SD v${PRA_MODE.versi}</p>`;
 
       if (!daftar.length) {
         el.innerHTML = `
@@ -15226,10 +15251,297 @@ function renderLeger() {
         <p>Halaman ini hanya untuk menginstal. Pengisian data dilakukan dari aplikasi yang sudah terinstal.</p>
         <p>Sudah pernah menginstal? Buka dari ikon Pra-eRapor di laptop atau HP Anda.</p>
         <div id="gi-aksi"></div>
-        ${adaData ? `<div class="kotak data"><h2>Ada data lama di browser ini</h2><p>${pesanData}</p><button type="button" class="kedua" id="gi-backup" onclick="backupDariBrowser()">Simpan Backup</button></div>` : ''}
+        ${adaData ? `<div class="kotak data"><h2>Data Anda aman, masih tersimpan di browser ini</h2><p>Ikon Pra-eRapor hilang? Pasang lagi dari halaman ini, cukup sekali. Data tidak dihapus oleh pembaruan. Jangan membersihkan data browser.</p><p>${pesanData}</p><button type="button" class="kedua" id="gi-backup" onclick="backupDariBrowser()">Simpan Backup</button></div>` : ''}
         <div class="kotak"><h2>${cara[ini][0]}</h2>${cara[ini][1]}</div>
         ${Object.keys(cara).filter(k => k !== ini).map(k => `<details><summary>Cara instal di ${cara[k][0]}</summary><div class="kotak">${cara[k][1]}</div></details>`).join('')}`;
       segarkanTombolInstal();
+    }
+
+    // ==================== KABAR DI BAWAH LAYAR (URUNGKAN & VERSI BARU) ====================
+    function tampilkanKabar(id, teks, labelTombol, aksi, saatTutup) {
+      let wadah = document.getElementById('kabar-bawah');
+      if (!wadah) {
+        wadah = document.createElement('div');
+        wadah.id = 'kabar-bawah';
+        wadah.setAttribute('role', 'status');
+        document.body.appendChild(wadah);
+      }
+      hapusKabar(id);
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = 'kabar';
+      const isi = document.createElement('span');
+      isi.textContent = teks;
+      const tombol = document.createElement('button');
+      tombol.type = 'button';
+      tombol.className = 'aksi';
+      tombol.textContent = labelTombol;
+      tombol.onclick = aksi;
+      const tutup = document.createElement('button');
+      tutup.type = 'button';
+      tutup.className = 'tutup';
+      tutup.setAttribute('aria-label', 'Tutup');
+      tutup.textContent = '×';
+      tutup.onclick = () => { hapusKabar(id); if (saatTutup) saatTutup(); };
+      el.append(isi, tombol, tutup);
+      wadah.appendChild(el);
+    }
+
+    function hapusKabar(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+
+    // Membatalkan tindakan terakhir. Begitu ada perubahan lain, tombolnya hilang supaya perubahan itu tidak ikut terbuang
+    let urungTerakhir = null;
+
+    function perbaruiUrungkan(label, sebelum, isiBaru) {
+      if (label) {
+        if (!sebelum || JSON.stringify(sebelum) === isiBaru) return;
+        const u = { periode: getPeriodeKey(), sebelum, isiBaru, sedangJalan: true };
+        urungTerakhir = u;
+        setTimeout(() => { u.sedangJalan = false; }, 0);
+        hapusKabar('kabar-selesai');
+        tampilkanKabar('kabar-urung', label, 'Urungkan', urungkanTindakan, () => { urungTerakhir = null; });
+      } else if (urungTerakhir && urungTerakhir.isiBaru !== isiBaru) {
+        // Penyimpanan susulan saat layar digambar ulang masih bagian dari tindakan yang sama
+        if (urungTerakhir.sedangJalan) { urungTerakhir.isiBaru = isiBaru; return; }
+        urungTerakhir = null;
+        hapusKabar('kabar-urung');
+      }
+    }
+
+    function urungkanTindakan() {
+      const u = urungTerakhir;
+      urungTerakhir = null;
+      hapusKabar('kabar-urung');
+      if (!u || u.periode !== getPeriodeKey()) return;
+      if (simpanTerkunci === 'tab') { tampilkanPeringatanTabLain(); return; }
+      appState = normalisasiState(cloneJson(u.sebelum));
+      resetTemplateERapor('tindakan diurungkan');
+      batalEditRombel();
+      jurnalEditSesiId = null;
+      jurnalEditRahasiaId = null;
+      const tersimpan = simpanState();
+      segarkanLayarAktif();
+      tampilkanKabar('kabar-selesai', tersimpan ? 'Sudah dikembalikan seperti semula.' : 'Sudah dikembalikan, tetapi BELUM tersimpan.', 'Tutup', () => hapusKabar('kabar-selesai'));
+      setTimeout(() => hapusKabar('kabar-selesai'), 4000);
+    }
+
+    function segarkanLayarAktif() {
+      const tampak = id => !document.getElementById(id).classList.contains('sembunyi');
+      renderNavbar();
+      if (tampak('view-hp') || tampak('view-beranda')) tampilkanBeranda();
+      if (tampak('view-editor')) renderEditorMapel();
+      if (tampak('view-analisis-sas')) renderAnalisisSAS();
+      if (tampak('view-leger')) renderLeger();
+      if (tampak('view-catatan-wali')) renderCatatanWali(false);
+      if (tampak('view-presensi')) renderPresensi();
+      if (tampak('view-jurnal')) renderJurnal();
+      if (tampak('modal-rombel')) renderTabelRombel();
+      if (tampak('modal-siswa')) renderTabelSiswaModal();
+      if (tampak('modal-tp')) renderDaftarTPModal();
+    }
+
+    // ==================== PENGINGAT BACKUP (LAPTOP) ====================
+    const KUNCI_BACKUP = 'pra_erapor_sd_backup_terakhir';
+    const BATAS_HARI_BACKUP = 7;
+
+    function bacaCatatanBackup() {
+      try { return JSON.parse(localStorage.getItem(KUNCI_BACKUP)) || {}; } catch (_) { return {}; }
+    }
+
+    function tulisCatatanBackup(isi) {
+      try { localStorage.setItem(KUNCI_BACKUP, JSON.stringify(isi)); } catch (_) {}
+    }
+
+    function sidikSemuaData() {
+      // Pindah kelas atau mengirim ke HP bukan perubahan data
+      return sidikTeks(JSON.stringify(periodStore.periods, (k, v) => (k === 'rombelAktifId' || k === 'sinkron' ? undefined : v)));
+    }
+
+    function catatSudahBackup() {
+      tulisCatatanBackup({ waktu: Date.now(), sidik: sidikSemuaData() });
+      if (!MODE_HP && !PRA_MODE.instal) renderPengingatBackup();
+    }
+
+    function selisihHari(waktu) {
+      const awalHari = w => { const d = new Date(w); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+      return Math.max(0, Math.round((awalHari(Date.now()) - awalHari(waktu)) / 86400000));
+    }
+
+    const teksSelisihHari = n => (n === 0 ? 'hari ini' : (n === 1 ? 'kemarin' : `${n} hari lalu`));
+
+    function tundaPengingatBackup() {
+      tulisCatatanBackup({ ...bacaCatatanBackup(), tunda: tanggalHariIniIsoLokal() });
+      renderPengingatBackup();
+    }
+
+    function renderPengingatBackup() {
+      const info = document.getElementById('info-backup');
+      const banner = document.getElementById('banner-backup');
+      if (!info || !banner) return;
+      const adaSiswa = Object.values(periodStore.periods).some(st => st.rombel.some(r => r.siswa.length > 0));
+      const c = bacaCatatanBackup();
+      const hari = c.waktu ? selisihHari(c.waktu) : null;
+      info.textContent = !adaSiswa ? '' : (hari === null ? 'Backup terakhir: belum tercatat' : `Backup terakhir: ${teksSelisihHari(hari)}`);
+      const perlu = adaSiswa && c.tunda !== tanggalHariIniIsoLokal()
+        && (hari === null || (hari > BATAS_HARI_BACKUP && c.sidik !== sidikSemuaData()));
+      banner.classList.toggle('sembunyi', !perlu);
+      if (perlu) {
+        document.getElementById('teks-banner-backup').textContent = hari === null
+          ? 'Belum ada Backup yang tercatat di laptop ini. Semua data hanya tersimpan di sini, jadi simpan satu salinan.'
+          : `Backup terakhir ${hari} hari lalu, dan sudah ada perubahan sejak itu. Simpan salinan baru.`;
+      }
+    }
+
+    // ==================== PEMERIKSAAN SEBELUM CETAK ====================
+    // Mengembalikan true bila lengkap atau guru memilih Cetak Saja
+    function periksaSebelumCetak(judul, temuan) {
+      if (temuan.length === 0) return Promise.resolve(true);
+      return new Promise(selesai => {
+        const jawab = ya => { tutupJendelaSinkron(); selesai(ya); };
+        bukaJendelaSinkron(`Periksa dulu: ${judul}`, `
+          <div class="sk-kotak kuning"><strong>${temuan.length} hal perlu diperiksa:</strong>
+            <ul style="margin:6px 0 0">${temuan.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>
+          ${temuan.some(t => /belum punya nilai|belum ada nilai SAS/.test(t)) ? '<p>Selama nilai belum lengkap, rata-rata dan peringkat masih sementara.</p>' : ''}
+          <p>Klik <strong>Cetak Saja</strong> bila memang sudah benar.</p>`,
+          [{ teks: 'Perbaiki Dulu', aksi: () => jawab(false) }, { teks: 'Cetak Saja', utama: true, id: 'sk-cetak-saja', aksi: () => jawab(true) }]);
+      });
+    }
+
+    function temuanIdentitas(r, pakaiKepsek) {
+      const kosong = v => !String(v || '').trim();
+      const s = appState.sekolah || {};
+      const daftar = [];
+      if (kosong(s.nama)) daftar.push('nama sekolah');
+      if (kosong(s.kota)) daftar.push('kota');
+      if (kosong(r.waliKelas)) daftar.push('nama wali kelas');
+      if (kosong(r.nipWali)) daftar.push('NIP wali kelas');
+      if (pakaiKepsek && kosong(s.kepsek)) daftar.push('nama kepala sekolah');
+      if (pakaiKepsek && kosong(s.nipKepsek)) daftar.push('NIP kepala sekolah');
+      return daftar.length ? [`Masih kosong: ${daftar.join(', ')}.`] : [];
+    }
+
+    function temuanNilai(r) {
+      const hasil = [];
+      r.mapel.forEach(m => {
+        const tanpaSAS = cekKelengkapanMapel(r, m).tanpaSAS;
+        const tanpaNilai = getSiswaMapel(r, m).filter(x => hitungNilaiSiswaMapel(m, x.id).nilaiRapor === null).map(x => x.nama);
+        if (tanpaNilai.length) hasil.push(`${m.nama}: ${tanpaNilai.length} siswa belum punya nilai (${ringkasNama(tanpaNilai, 3)}).`);
+        const sasSaja = tanpaSAS.filter(n => !tanpaNilai.includes(n));
+        if (sasSaja.length) hasil.push(`${m.nama}: ${sasSaja.length} siswa belum ada nilai SAS (${ringkasNama(sasSaja, 3)}).`);
+      });
+      return hasil;
+    }
+
+    function temuanGabungHp(r) {
+      const s = r.sinkron || {};
+      const waktu = s.waktuGabung || Math.max(0, ...Object.values(s.nomorDevice || {}));
+      if (!waktu) return [];
+      const hari = selisihHari(waktu);
+      return hari > 7 ? [`Absensi dan jurnal dari HP terakhir digabung ${hari} hari lalu.`] : [];
+    }
+
+    // Hari Senin sampai Jumat yang terlewat di antara catatan pertama dan terakhir
+    function hariTerlewat(tanggalTerisi) {
+      const urut = [...tanggalTerisi].sort();
+      if (urut.length < 2) return [];
+      const ada = new Set(urut);
+      const hasil = [];
+      const d = parseIsoLokal(urut[0]);
+      const akhir = parseIsoLokal(urut[urut.length - 1]);
+      for (let i = 0; d && akhir && d < akhir && i < 400; i++) {
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (d.getDay() >= 1 && d.getDay() <= 5 && !ada.has(iso)) hasil.push(iso);
+        d.setDate(d.getDate() + 1);
+      }
+      return hasil;
+    }
+
+    const ringkasTanggal = arr => ringkasNama(arr.map(formatTanggalIndoPendek), 8);
+
+    function temuanPresensi(r, filterBulan) {
+      const store = getStorePresensi(r);
+      const rekap = hitungRekapPresensiPeriode(r, filterBulan);
+      const hasil = [];
+      const lewat = hariTerlewat(rekap.tanggalList);
+      if (rekap.tanggalList.length === 0) hasil.push('Belum ada absensi pada periode ini.');
+      if (lewat.length) hasil.push(`${lewat.length} hari Senin-Jumat belum ada absensinya: ${ringkasTanggal(lewat)}. Bila libur, tandai sebagai Libur.`);
+      const bolong = rekap.tanggalEfektif.filter(t => r.siswa.some(s => !(store[t].siswa && store[t].siswa[s.id])));
+      if (bolong.length) hasil.push(`${bolong.length} hari absensinya belum lengkap untuk semua siswa: ${ringkasTanggal(bolong)}.`);
+      return hasil;
+    }
+
+    function temuanJurnal(rekap) {
+      const hasil = [];
+      const tanggal = [...new Set(rekap.rows.map(x => x.tgl))];
+      const tanpaSesi = [...new Set(rekap.rows.filter(x => x.tipe === 'efektif' && x.jamKe === '-' && x.mapel === 'Hari Efektif').map(x => x.tgl))];
+      const lewat = hariTerlewat(tanggal);
+      if (tanpaSesi.length) hasil.push(`${tanpaSesi.length} hari efektif belum ada sesi jurnalnya: ${ringkasTanggal(tanpaSesi)}.`);
+      if (lewat.length) hasil.push(`${lewat.length} hari Senin-Jumat belum dicatat sama sekali: ${ringkasTanggal(lewat)}.`);
+      return hasil;
+    }
+
+    // ==================== PEMBERITAHUAN VERSI BARU ====================
+    const JEDA_CEK_VERSI = 10 * 60 * 1000;
+    let waktuCekVersi = 0;
+    let versiDitutup = '';
+
+    function versiLebihBaru(a, b) {
+      const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+      }
+      return false;
+    }
+
+    async function cekVersiBaru(paksa = false) {
+      if (!/^https?:$/.test(location.protocol) || PRA_MODE.instal || navigator.onLine === false) return;
+      if (!paksa && Date.now() - waktuCekVersi < JEDA_CEK_VERSI) return;
+      waktuCekVersi = Date.now();
+      try {
+        const res = await fetch('./service-worker.js', { cache: 'no-store' });
+        const cocok = res.ok && (await res.text()).match(/VERSI_APLIKASI = '(\d+(?:\.\d+)*)'/);
+        if (!cocok || !versiLebihBaru(cocok[1], PRA_MODE.versi) || versiDitutup === cocok[1]) return;
+        tampilkanKabar('kabar-versi', `Ada versi baru (v${cocok[1]}). Data Anda tetap ada.`, 'Perbarui Sekarang', perbaruiSekarang, () => { versiDitutup = cocok[1]; });
+      } catch (_) { /* sedang tidak ada internet: dicoba lagi nanti */ }
+    }
+
+    // Formulir yang isinya baru tersimpan setelah tombol Simpan ditekan
+    function adaTulisanBelumDisimpan() {
+      const kotak = ['jr-sesi-materi', 'jr-sesi-kegiatan', 'jr-sesi-refleksi', 'jr-kj-uraian', 'jr-rs-uraian', 'jr-rs-tindak',
+        'box-paste-tp', 'box-paste-siswa', 'box-paste-nilai', 'box-paste-sas'];
+      const isian = ['modal-sekolah', 'modal-rombel', 'modal-mapel'];
+      return kotak.some(id => { const el = document.getElementById(id); return el && el.value.trim() !== ''; })
+        || isian.some(id => !document.getElementById(id).classList.contains('sembunyi'))
+        || Boolean(document.getElementById('sk-lapis'));
+    }
+
+    async function perbaruiSekarang() {
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (adaTulisanBelumDisimpan() && !confirm('Ada formulir yang belum Anda simpan. Bila diperbarui sekarang, tulisan di formulir itu hilang.\n\nKlik Batal untuk menyimpannya dulu.')) return;
+      if (!simpanState()) { alert('Data terakhir belum bisa disimpan, jadi aplikasi belum diperbarui. Lihat peringatan merah di bawah layar.'); return; }
+      try {
+        // Melewati salinan lama di browser supaya yang terbuka benar-benar versi baru
+        const res = await fetch('./Kelasku.html', { cache: 'reload' });
+        const cocok = res.ok && (await res.text()).match(/versi: '(\d+(?:\.\d+)*)'/);
+        if (!cocok || !versiLebihBaru(cocok[1], PRA_MODE.versi)) {
+          alert('Versi baru belum siap diunduh. Coba lagi beberapa menit lagi. Aplikasi tetap bisa dipakai.');
+          return;
+        }
+      } catch (_) {
+        alert('Tidak ada internet. Aplikasi tetap bisa dipakai, perbarui lagi nanti.');
+        return;
+      }
+      location.reload();
+    }
+
+    function mulaiCekVersi() {
+      setTimeout(() => cekVersiBaru(true), 3000);
+      setInterval(() => cekVersiBaru(), 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) cekVersiBaru(); });
+      window.addEventListener('online', () => cekVersiBaru());
     }
 
     if (PRA_MODE.instal) simpanTerkunci = 'instal'; // halaman instal tidak pernah menulis data
@@ -15238,6 +15550,7 @@ function renderLeger() {
     if (PRA_MODE.instal) renderGerbangInstal();
     else {
       tampilkanBeranda();
+      mulaiCekVersi();
       // Minta browser tidak membuang data saat memori perangkat penuh
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }
@@ -15454,14 +15767,20 @@ function renderLeger() {
   // CUKUP UBAH BAGIAN INI SETIAP KALI ADA PEMBARUAN APLIKASI
   // =========================================================================
   const INFO_PEMBARUAN = {
-    versi: "1.5", // WAJIB ganti nilainya tiap update baru (misal: "1.2", "1.3")
-    tanggal: "31 Desember 2026",
-    judul: "Pembaruan Pra-eRapor SD v1.5",
+    versi: PRA_MODE.versi, // Nomor versi diganti di PRA_MODE (bagian atas file) DAN VERSI_APLIKASI di service-worker.js
+    tanggal: "1 Januari 2027",
+    judul: "Pembaruan Pra-eRapor SD v1.6",
     fiturBaru: PRA_MODE.hp ? [
+      "Bila ada versi baru, muncul tombol Perbarui Sekarang di bawah layar.",
+      "Tombol Urungkan untuk membatalkan hapus yang keliru.",
       "Tampilan khusus HP: Absensi, Jurnal Kelas, dan Catatan Rahasia.",
       "Tombol Kirim ke Laptop, lengkap dengan jumlah hari yang belum dikirim.",
       "Tombol Terima Data Kelas untuk mengambil daftar siswa, mapel, dan TP dari laptop."
     ] : [
+      "Bila ada versi baru, muncul tombol Perbarui Sekarang di bawah layar, walaupun aplikasi sedang terbuka.",
+      "Pengingat Backup di Beranda bila sudah lebih dari 7 hari dan ada perubahan.",
+      "Pemeriksaan sebelum mencetak leger, catatan wali, absensi, dan jurnal: yang belum lengkap ditampilkan dulu.",
+      "Tombol Urungkan untuk membatalkan hapus, impor, atau gabung yang keliru, selama belum ada perubahan lain.",
       "Absensi, jurnal, dan catatan rahasia bisa diisi di HP, lalu digabung ke laptop. Nilai tidak ikut berubah.",
       "Tombol Kirim Data Kelas ke HP dan Gabungkan dari HP ada di Beranda, di baris Rekap Wali Kelas.",
       "Bila isi HP dan laptop berbeda, laptop menampilkan keduanya dan Anda memilih mana yang benar.",

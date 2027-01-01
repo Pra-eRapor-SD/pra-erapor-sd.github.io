@@ -1,4 +1,6 @@
-const NAMA_CACHE = 'pra-erapor-v4';
+// WAJIB sama dengan nomor versi di Kelasku.html (PRA_MODE.versi)
+const VERSI_APLIKASI = '1.6';
+const NAMA_CACHE = 'pra-erapor-' + VERSI_APLIKASI;
 
 const FILE_LOKAL = [
   './Kelasku.html',
@@ -65,6 +67,10 @@ self.addEventListener('fetch', (event) => {
 
   // Abaikan selain GET dan abaikan link blob:/data:/ekstensi browser
   if (req.method !== 'GET' || !req.url.startsWith('http')) return;
+
+  // Pemeriksaan versi dan unduhan versi baru langsung ke internet, tidak lewat salinan lama
+  if (req.cache === 'no-store') return;
+  if (req.cache === 'reload' && req.mode !== 'navigate') return;
 
   // Halaman utama: utamakan internet (agar update terbaru masuk), fallback ke cache saat offline
   if (req.mode === 'navigate') {
