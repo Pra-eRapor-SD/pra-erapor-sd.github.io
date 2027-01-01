@@ -1,4 +1,4 @@
-const NAMA_CACHE = 'pra-erapor-v1';
+const NAMA_CACHE = 'pra-erapor-v4';
 
 const FILE_LOKAL = [
   './Kelasku.html',
